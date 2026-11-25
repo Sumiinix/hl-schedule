@@ -1,0 +1,15 @@
+{
+  "name": "hl-schedule",
+  "version": "0.0.1",
+  "description": "",
+  "author": "Sumiinix",
+  "type": "module",
+  "main": "index.js",
+  "scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1"
+  },
+  "dependencies": {
+    "fastify": "^5.12.8",
+    "xmlbuilder2": "^4.0.3"
+  }
+}

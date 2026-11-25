@@ -1,0 +1,11 @@
+{
+  "accounts": {
+    "UNIT B": {},
+    "ACHRORA": {}
+  },
+  "groups": {
+    "mekPark": {
+      "accounts": ["UNIT B", "ACHRORA"]
+    }
+  }
+}
