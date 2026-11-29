@@ -1,7 +1,7 @@
 import { Schedule } from './schedule.js';
 import Fastify from 'fastify'
 
-let schedule = new Schedule(1 * 15);
+let schedule = new Schedule(1 * 5);
 
 const fastify = Fastify({
   logger: true
@@ -19,6 +19,16 @@ fastify.get('/rss/feed.xml', async (request, reply) => {
 fastify.get('/rss/feed.rss', async (request, reply) => {
   reply.header('Content-Type', 'application/rss+xml; charset=utf-8');
   return await schedule.get("rss2.0");
+});
+
+fastify.get('/atom/feed.xml', async (request, reply) => {
+  reply.header('Content-Type', 'application/atom+xml; charset=utf-8');
+  return await schedule.get("atom1.0");
+});
+
+fastify.get('/atom/feed.atom', async (request, reply) => {
+  reply.header('Content-Type', 'application/atom+xml; charset=utf-8');
+  return await schedule.get("atom1.0");
 });
 
 const start = async () => {
