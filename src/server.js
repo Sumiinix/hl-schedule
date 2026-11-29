@@ -1,7 +1,7 @@
 import { Schedule } from './schedule.js';
 import Fastify from 'fastify'
 
-let schedule = new Schedule(1 * 5);
+let schedule = new Schedule(15 * 60);
 
 const fastify = Fastify({
   logger: true

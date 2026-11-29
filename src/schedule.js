@@ -1,34 +1,73 @@
-import schedule from "../samples/2/api_list_1.json" with { type: 'json' };
-import schedule2 from "../samples/2/api_list_2.json" with { type: 'json' };
+import sample from "../samples/2/api_list_1.json" with { type: 'json' };
+import { readFile, writeFile, mkdir } from 'node:fs/promises';
 import { create } from "xmlbuilder2";
 
 export class Schedule {
   constructor(interval) {
-    this._buildRSS = this._asyncCacheDecorator(this._buildRSS20);
+    this._buildRSS20 = this._asyncCacheDecorator(this._buildRSS20);
     this._buildAtom10 = this._asyncCacheDecorator(this._buildAtom10);
     this._interval = interval;
-    this._state = { expired: true }
-    this.update(true);
+    this._state = { expired: false }
+    this._schedule = this._schedulePromise(true);
   }
 
-  update(init=false) {
-    if (!this._state.expired && init != true) {
+  async _schedulePromise(init) {
+    return new Promise(async (resolve, reject) => {
+      if (init) {
+        try {
+          const saved = await readFile('.cache/schedule.json', { encoding: 'utf8' });
+          const scheduleObj = JSON.parse(saved);
+          this._previous = scheduleObj;
+          if (scheduleObj["timestamp"]) {
+            const delta = new Date() - new Date(scheduleObj["timestamp"]);
+            if (delta < this._interval * 1000) {
+              console.log("[_schedulePromise()] Returning from cached file");
+              resolve(scheduleObj);
+              return;
+            }
+          }
+        } catch {
+          console.log("[_schedulePromise()] Getting first schedule.");
+        }
+      }
+
+      let schedule;
+      try {
+        schedule = await this._requestSchedule();
+      } catch (error) {
+        console.log("[_schedulePromise()] this._requestSchedule() failed");
+        if (this._previous) {
+          console.log("[_schedulePromise()] Previous schedule returned.");
+          resolve(this._previous);
+        } else {
+          console.log("[_schedulePromise()] Getting schedule failed.");
+          reject(error);
+        }
+        return;
+      }
+
+      resolve(schedule);
+      this._previous = schedule;
+
+      mkdir('.cache', { recursive: true }).then( () => {
+        schedule["timestamp"] = Date.now();
+        writeFile('.cache/schedule.json', JSON.stringify(schedule), { encoding: 'utf8' });
+      }).catch( (err) => {
+        console.log("[_schedulePromise()] saving schedule failed.");
+        console.log(err);
+      });
+
+      this._expirationTimer();
+    });
+  }
+
+  update() {
+    if (!this._state.expired) {
       // console.log("Schedule.update(): no update");
       return;
     }
 
-    this._schedule = new Promise(async (resolve) => {
-      let schedule = {};
-      try {
-        schedule = await this._requestSchedule();
-      } catch (error) {
-        console.log("[schedule.js] Schedule.update(): this._requestSchedule() failed");
-        // To do
-      }
-      resolve(schedule);
-      this._expirationTimer();
-    });
-
+    this._schedule = this._schedulePromise();
     this._state.expired = false;
     return;
   }
@@ -100,14 +139,25 @@ export class Schedule {
   }
 
   async _requestSchedule() {
-    if (this._v == 1) {
-      console.log("[Schedule] return schedule2");
-      this._v = 2;
-      return schedule2;
+    return sample;
+    const req = await fetch("https://schedule.hololive.tv/api/list/1");
+    if (!req.ok) {
+      throw new Error(`[_requestSchedule()] Http Error: ${req.status}`);
     }
-    console.log("[Schedule] return schedule");
-    this._v = 1;
-    return schedule;
+    const json = await req.json();
+    console.log(json)
+    
+    return json;
+  }
+
+  _compareLive(a, b) {
+    if (a["isLive"] == true && b["isLive"] == false) {
+      return -1;
+    } else if (a["isLive"] == false && b["isLive"] == true) {
+      return 1;
+    } else {
+      return 0;
+    }
   }
 
   async _buildRSS20(schedule) {
@@ -127,7 +177,7 @@ export class Schedule {
         .ele("ttl").txt(this._interval * 1000).up();
 
     schedule["dateGroupList"].toReversed().forEach( (date) => {
-      date["videoList"].toReversed().forEach( (video) => {
+      date["videoList"].sort(this._compareLive).forEach( (video) => {
         const item = channel.ele('item');
         const live = video["isLive"] ? "🔴 " : "";
         const name = video["name"];
@@ -204,7 +254,7 @@ export class Schedule {
         .ele("generator").txt("hl-schedule").up()
 
     schedule["dateGroupList"].toReversed().forEach( (date) => {
-      date["videoList"].toReversed().forEach( (video) => {
+      date["videoList"].sort(this._compareLive).forEach( (video) => {
         const entry = feed.ele('entry');
         const live = video["isLive"] ? "🔴 " : "";
         const name = video["name"];
