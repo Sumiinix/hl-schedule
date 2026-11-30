@@ -1,4 +1,4 @@
-import sample from "../samples/2/api_list_1.json" with { type: 'json' };
+// import sample from "../samples/2/api_list_1.json" with { type: 'json' };
 import { readFile, writeFile, mkdir } from 'node:fs/promises';
 import { create } from "xmlbuilder2";
 
@@ -110,18 +110,18 @@ export class Schedule {
     return new Date(`${match[1]}-${match[2]}-${match[3]}T${match[4]}.000+09:00`);
   }
 
-  static _toRFC822(datetime) {
-    if (!datetime) {
+  static _toRFC822(dateObj) {
+    if (!dateObj) {
       return new Date().toUTCString();
     }
-    return Schedule._parseDate(datetime).toUTCString();
+    return dateObj.toUTCString();
   }
 
-  static _toISO8601(datetime) {
-    if (!datetime) {
+  static _toISO8601(dateObj) {
+    if (!dateObj) {
       return new Date().toISOString();
     }
-    return Schedule._parseDate(datetime).toISOString();
+    return dateObj.toISOString();
   }
 
   _asyncCacheDecorator(asyncFunc) {
@@ -162,14 +162,50 @@ export class Schedule {
     return json;
   }
 
+  _isFuture(date) {
+    const delta = date - Date.now();
+    return delta > 0 ? true : false;
+  }
+
   _compareLive(a, b) {
-    if (a["isLive"] == true && b["isLive"] == false) {
+    if (a["isLive"] == true && b["isLive"] == true) {
+      return -(Schedule._parseDate(a["datetime"]) - Schedule._parseDate(b["datetime"]));
+    } else if (a["isLive"] == true && b["isLive"] == false) {
       return -1;
     } else if (a["isLive"] == false && b["isLive"] == true) {
       return 1;
     } else {
       return 0;
     }
+  }
+
+  _sortVideo(dateGroupList) {
+    const compareFuture = (a, b) => {
+      // console.log(a)
+      const aDateObj = Schedule._parseDate(a["datetime"]);
+      const bDateObj = Schedule._parseDate(b["datetime"]);
+      const aIsFuture = this._isFuture(aDateObj);
+      const bIsFuture = this._isFuture(bDateObj);
+
+      if (aIsFuture && bIsFuture) {
+        return aDateObj - bDateObj;
+      } else if(aIsFuture && !bIsFuture) {
+        return -1;
+      } else if(!aIsFuture && bIsFuture) {
+        return 1;
+      } else {
+        return 0;
+      }
+    }
+
+    let videos = [];
+    dateGroupList.toReversed().forEach( (date) => {
+      videos = videos.concat(date["videoList"]);
+    });
+    videos.sort( compareFuture );
+    videos.sort(this._compareLive);
+
+    return videos;
   }
 
   async _buildRSS20(schedule) {
@@ -188,67 +224,67 @@ export class Schedule {
         .ele("docs").txt("https://www.rssboard.org/rss-specification").up()
         .ele("ttl").txt(this._interval * 1000).up();
 
-    schedule["dateGroupList"].toReversed().forEach( (date) => {
-      date["videoList"].sort(this._compareLive).forEach( (video) => {
-        const item = channel.ele('item');
-        const live = video["isLive"] ? "🔴 " : "";
-        const name = video["name"];
-        const title = video["title"];
-        const itemTitle = `${live}${name} - ${title}`;
+    this._sortVideo(schedule["dateGroupList"]).forEach( (video) => {
+      const item = channel.ele('item');
+      const live = video["isLive"] ? "🔴 " : "";
+      const name = video["name"];
+      const title = video["title"];
+      const time = Schedule._parseDate(video["datetime"]);
+      const isFutre = !video["isLive"] && this._isFuture(time) ? "📅 " : "";
+      const itemTitle = `${isFutre}${live}${name} - ${title}`;
 
-        const genDescription = () => {
-          const collaboTalents = [];
+      const genDescription = () => {
+        const collaboTalents = [];
 
-          for (const collaboTalent of video["collaboTalents"]) {
-            collaboTalents.push(collaboTalent["name"]);
-          }
+        for (const collaboTalent of video["collaboTalents"]) {
+          collaboTalents.push(collaboTalent["name"]);
+        }
 
-          let collaboStr = "";
-          if (collaboTalents.length > 0) {
-            collaboStr = " Collaboration with ";
-            collaboStr = collaboStr.concat(collaboTalents.join(", "), '.');
-          }
+        let collaboStr = "";
+        if (collaboTalents.length > 0) {
+          collaboStr = " Collaboration with ";
+          collaboStr = collaboStr.concat(collaboTalents.join(", "), '.');
+        }
 
-          return `by ${name}.${collaboStr}`
-        };
+        return `by ${name}.${collaboStr}`
+      };
 
-        const genContentEncoded = () => {
-          let collaboElems = "";
-          video["collaboTalents"].forEach( (talent) => {
-            const collabo = '<div style="margin:3px;">' +
-                              `<div><img src="${talent["iconImageUrl"]}" alt="icon" /></div>` +
-                              `<div>${talent["name"]}</div>` +
-                            '</div>';
-            collaboElems = collaboElems.concat(collabo);
-          });
-
-          return  `<div>` +
-                    `<a href="${video["url"]}">` +
-                      `<img src="${video["thumbnail"]}" alt="thumbnail" />` +
-                    `</a>` +
-                  `</div>` +
-                  `<div style="margin:3px;">` +
-                    `<div><img src="${video["talent"]["iconImageUrl"]}" alt="avatar" /></div>` +
-                    `<div>${video["talent"]["name"]}</div>` +
-                  `</div>` +
-                  `<div style="display:flex; flex-wrap:wrap;">${collaboElems}</div>`;
-        };
-
-        item.ele("title").txt(itemTitle).up()
-            .ele("link").txt(video["url"]).up()
-            .ele("guid").txt(video["url"]).up()
-            .ele("pubDate").txt(Schedule._toRFC822(video["datetime"])).up()
-            .ele("description").txt(genDescription()).up()
-            .ele("media:content", { url: video["thumbnail"], medium: "image" }).up()
-            .ele("content:encoded").dat(genContentEncoded()).up()
-            .ele("atom:author")
-              .ele("atom:name").txt(video["name"]).up()
-            .up();
-        
+      const genContentEncoded = () => {
+        let collaboElems = "";
         video["collaboTalents"].forEach( (talent) => {
-          item.ele("atom:contributor")
-            .ele("atom:name").txt(talent["name"]).up();
+          const collabo = '<div style="margin:3px;">' +
+                            `<div><img src="${talent["iconImageUrl"]}" alt="icon" /></div>` +
+                            `<div>${talent["name"]}</div>` +
+                          '</div>';
+          collaboElems = collaboElems.concat(collabo);
         });
+
+        return  `<div>` +
+                  `<a href="${video["url"]}">` +
+                    `<img src="${video["thumbnail"]}" alt="thumbnail" />` +
+                  `</a>` +
+                `</div>` +
+                `<div style="margin:3px;">` +
+                  `<div><img src="${video["talent"]["iconImageUrl"]}" alt="avatar" /></div>` +
+                  `<div>${video["talent"]["name"]}</div>` +
+                `</div>` +
+                `<div style="display:flex; flex-wrap:wrap;">${collaboElems}</div>`;
+      };
+
+      item.ele("title").txt(itemTitle).up()
+          .ele("link").txt(video["url"]).up()
+          .ele("guid").txt(video["url"]).up()
+          .ele("pubDate").txt(Schedule._toRFC822(time)).up()
+          .ele("description").txt(genDescription()).up()
+          .ele("media:content", { url: video["thumbnail"], medium: "image" }).up()
+          .ele("content:encoded").dat(genContentEncoded()).up()
+          .ele("atom:author")
+            .ele("atom:name").txt(video["name"]).up()
+          .up();
+      
+      video["collaboTalents"].forEach( (talent) => {
+        item.ele("atom:contributor")
+          .ele("atom:name").txt(talent["name"]).up();
       });
     });
 
@@ -265,67 +301,67 @@ export class Schedule {
         .ele("link", { "rel": "alternate", "type": "text/html", "href": "https://schedule.hololive.tv/" }).up()
         .ele("generator").txt("hl-schedule").up()
 
-    schedule["dateGroupList"].toReversed().forEach( (date) => {
-      date["videoList"].sort(this._compareLive).forEach( (video) => {
-        const entry = feed.ele('entry');
-        const live = video["isLive"] ? "🔴 " : "";
-        const name = video["name"];
-        const title = video["title"];
-        const itemTitle = `${live}${name} - ${title}`;
+    this._sortVideo(schedule["dateGroupList"]).forEach( (video) => {
+      const entry = feed.ele('entry');
+      const live = video["isLive"] ? "🔴 " : "";
+      const name = video["name"];
+      const title = video["title"];
+      const time = Schedule._parseDate(video["datetime"]);
+      const isFutre = !video["isLive"] && this._isFuture(time) ? "📅 " : "";
+      const itemTitle = `${isFutre}${live}${name} - ${title}`;
 
-        const genDescription = () => {
-          let collabo = "";
+      const genDescription = () => {
+        let collabo = "";
 
-          if (video["collaboTalents"].length > 0) {
-            collabo = " Collaboration with "
-            const collaboTalents = [];
-            for (const talent of video["collaboTalents"]) {
-              collaboTalents.push(talent["name"]);
-            }
-            collabo = collabo.concat(collaboTalents.join(", "), '.');
+        if (video["collaboTalents"].length > 0) {
+          collabo = " Collaboration with "
+          const collaboTalents = [];
+          for (const talent of video["collaboTalents"]) {
+            collaboTalents.push(talent["name"]);
           }
+          collabo = collabo.concat(collaboTalents.join(", "), '.');
+        }
 
-          return `by ${video["name"]}.${collabo}`
-        };
+        return `by ${video["name"]}.${collabo}`
+      };
 
-        const appendContent = (entryContent) => {
-          entryContent.ele("div")
-                        .ele("a", { href: video["url"] })
-                          .ele("img", { src: video["thumbnail"], alt: "thumbnail"}).up()
-                        .up()
+      const appendContent = (entryContent) => {
+        entryContent.ele("div")
+                      .ele("a", { href: video["url"] })
+                        .ele("img", { src: video["thumbnail"], alt: "thumbnail"}).up()
                       .up()
-                      .ele("div", { style: "margin:3px;" })
-                        .ele("div").ele("img", { src: video["talent"]["iconImageUrl"], alt: "avatar" }).up().up()
-                        .ele("div").txt(video["talent"]["name"]).up()
+                    .up()
+                    .ele("div", { style: "margin:3px;" })
+                      .ele("div").ele("img", { src: video["talent"]["iconImageUrl"], alt: "avatar" }).up().up()
+                      .ele("div").txt(video["talent"]["name"]).up()
+                    .up();
+
+        const collaboElem = entryContent.ele("div", { style: "display:flex; flex-wrap:wrap;"});
+        video["collaboTalents"].forEach((talent) => {
+          collaboElem.ele("div", { style: "margin:3px" })
+                        .ele("div").ele("img", { src: talent["iconImageUrl"], alt: "icon" }).up().up()
+                        .ele("div").txt(talent["name"]).up()
                       .up();
-
-          const collaboElem = entryContent.ele("div", { style: "display:flex; flex-wrap:wrap;"});
-          video["collaboTalents"].forEach((talent) => {
-            collaboElem.ele("div", { style: "margin:3px" })
-                          .ele("div").ele("img", { src: talent["iconImageUrl"], alt: "icon" }).up().up()
-                          .ele("div").txt(talent["name"]).up()
-                        .up();
-          });
-        };
-
-        entry
-          .ele("title").txt(itemTitle).up()
-          .ele("link", { "rel": "alternate", "type": "text/html", "href": video["url"] } ).up()
-          .ele("id").txt(video["url"]).up()
-          .ele("published").txt(Schedule._toISO8601(video["datetime"])).up()
-          .ele("author")
-            .ele("name").txt(video["name"]).up()
-          .up()
-          .ele("summary").txt(genDescription()).up();
-        
-        const entryContent = entry.ele("content", { type: "xhtml" })
-            .ele("div", { "xmlns": "http://www.w3.org/1999/xhtml" });
-        appendContent(entryContent);
-        
-        video["collaboTalents"].forEach( (talent) => {
-          entry.ele("contributor")
-            .ele("name").txt(talent["name"]).up();
         });
+      };
+
+      entry
+        .ele("title").txt(itemTitle).up()
+        .ele("link", { "rel": "alternate", "type": "text/html", "href": video["url"] } ).up()
+        .ele("id").txt(video["url"]).up()
+        .ele("published").txt(Schedule._toISO8601(time)).up()
+        .ele("author")
+          .ele("name").txt(video["name"]).up()
+        .up()
+        .ele("summary").txt(genDescription()).up();
+      
+      const entryContent = entry.ele("content", { type: "xhtml" })
+          .ele("div", { "xmlns": "http://www.w3.org/1999/xhtml" });
+      appendContent(entryContent);
+      
+      video["collaboTalents"].forEach( (talent) => {
+        entry.ele("contributor")
+          .ele("name").txt(talent["name"]).up();
       });
     });
     const atom = root.end({ prettyPrint: true });
