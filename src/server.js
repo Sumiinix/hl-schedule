@@ -1,14 +1,23 @@
 import { Schedule } from './schedule.js';
-import Fastify from 'fastify'
+import Fastify from 'fastify';
+import config from 'config';
 
-let schedule = new Schedule(15 * 60);
+const serverCfg = config.get('server');
+const appCfg = config.get('app');
+const listenCfg = {
+  port: serverCfg.listen.port,
+  host: serverCfg.listen.host,
+  ipv6Only: serverCfg.listen.ipv6Only
+};
+
+if (appCfg["interval"] < 15) {
+  throw new Error("The interval should be more than 15 minutes");
+}
+
+const schedule = new Schedule(appCfg);
 
 const fastify = Fastify({
   logger: true
-});
-
-fastify.get('/', async (request, reply) => {
-  return await schedule.get();
 });
 
 fastify.get('/rss/feed.xml', async (request, reply) => {
@@ -33,7 +42,7 @@ fastify.get('/atom/feed.atom', async (request, reply) => {
 
 const start = async () => {
   try {
-    await fastify.listen({ port:8088 });
+    await fastify.listen(listenCfg);
   } catch (err) {
     fastify.log.error(err);
     process.exit(1);

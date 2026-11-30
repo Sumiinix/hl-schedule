@@ -9,6 +9,7 @@
     "test": "echo \"Error: no test specified\" && exit 1"
   },
   "dependencies": {
+    "config": "^5.0.1",
     "fastify": "^5.12.8",
     "xmlbuilder2": "^4.0.3"
   }

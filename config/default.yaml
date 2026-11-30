@@ -1,0 +1,22 @@
+# To override the default settings, 
+# you can create a configuration file 
+# with a name like "local.yaml" (i.e., a file containing "local" in its name).
+# https://github.com/node-config/node-config/wiki/Configuration-Files#file-formats
+server:
+  listen: 
+    # https://fastify.dev/docs/latest/Reference/Server/#listen
+    port: 8088
+    host: 'localhost'
+app:
+  # 1: all
+  # 2: hololive
+  # 3: HOLOSTARS (JP)
+  # 7: Cover + hololive + mekPark
+  # 9: HOLOSTARS EN
+  # 10: HOLOSTARS ALL
+  # 12: Cover
+  # 13: mekPark
+  # 14: Cover + hololive
+  api_version: 1
+  # Update Interval (Minute) >= 15
+  interval: 15

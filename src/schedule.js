@@ -3,12 +3,21 @@ import { readFile, writeFile, mkdir } from 'node:fs/promises';
 import { create } from "xmlbuilder2";
 
 export class Schedule {
-  constructor(interval) {
+  constructor(config) {
+    this._setConfig(config);
     this._buildRSS20 = this._asyncCacheDecorator(this._buildRSS20);
     this._buildAtom10 = this._asyncCacheDecorator(this._buildAtom10);
-    this._interval = interval;
     this._state = { expired: false }
     this._schedule = this._schedulePromise(true);
+  }
+
+  _setConfig(config) {
+    this.apiVersion = config["api_version"];
+    if (this.apiVersion < 1 || isNaN(this.apiVersion - this.apiVersion)) {
+      throw new Error(`Invalid config: app.api_version = ${this.apiVersion}`);
+    }
+
+    this._interval = config["interval"] * 60;
   }
 
   async _schedulePromise(init) {
@@ -23,6 +32,7 @@ export class Schedule {
             if (delta < this._interval * 1000) {
               console.log("[_schedulePromise()] Returning from cached file");
               resolve(scheduleObj);
+              this._expirationTimer();
               return;
             }
           }
@@ -43,6 +53,7 @@ export class Schedule {
           console.log("[_schedulePromise()] Getting schedule failed.");
           reject(error);
         }
+        this._expirationTimer(this._interval);
         return;
       }
 
@@ -57,7 +68,7 @@ export class Schedule {
         console.log(err);
       });
 
-      this._expirationTimer();
+      this._expirationTimer(this._interval);
     });
   }
 
@@ -66,7 +77,7 @@ export class Schedule {
       // console.log("Schedule.update(): no update");
       return;
     }
-
+    console.log("[update()] updated")
     this._schedule = this._schedulePromise();
     this._state.expired = false;
     return;
@@ -118,11 +129,11 @@ export class Schedule {
 
     return async function() {
       if (cache.has(this._schedule)) {
-        console.log("Returning cached " + asyncFunc.name + "() !");
+        console.log("[Schedule] Returning cached " + asyncFunc.name + "() !");
         return cache.get(this._schedule);
       }
       
-      console.log("Running " + asyncFunc.name + "() !");
+      console.log("[Schedule] Running " + asyncFunc.name + "() !");
       const result = await asyncFunc.apply(this, arguments);
 
       cache.set(this._schedule, result);
@@ -133,19 +144,20 @@ export class Schedule {
   _expirationTimer() {
     setTimeout(() => {
         this._state.expired = true;
+        // console.log('schedule is expired');
       }, 
       this._interval * 1000
     );
   }
 
   async _requestSchedule() {
-    return sample;
-    const req = await fetch("https://schedule.hololive.tv/api/list/1");
+    // return sample;
+    const req = await fetch(`https://schedule.hololive.tv/api/list/${this.apiVersion}`);
     if (!req.ok) {
       throw new Error(`[_requestSchedule()] Http Error: ${req.status}`);
     }
     const json = await req.json();
-    console.log(json)
+    console.log("[_requestSchedule()] Fetched schedule");
     
     return json;
   }
