@@ -4,9 +4,9 @@
   "description": "",
   "author": "Sumiinix",
   "type": "module",
-  "main": "index.js",
+  "main": "src/server.js",
   "scripts": {
-    "server": "node src/server.js"
+    "start": "node src/server.js"
   },
   "dependencies": {
     "config": "^5.0.1",

@@ -1,0 +1,5 @@
+# You can create a `local-container.yaml` file for local configuration.
+# https://github.com/node-config/node-config/wiki/Configuration-Files#file-load-order
+server:
+  listen: 
+    host: '::'

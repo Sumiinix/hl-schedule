@@ -17,7 +17,7 @@ if (appCfg["interval"] < 15) {
 const schedule = new Schedule(appCfg);
 
 const fastify = Fastify({
-  logger: true
+  logger: serverCfg.log
 });
 
 fastify.get('/rss/feed.xml', async (request, reply) => {
@@ -49,4 +49,16 @@ const start = async () => {
   }
 }
 
+const shutdown = async () => {
+  await fastify.close().catch( (err) => {
+    console.log('an error happend', err);
+    process.exit(1);
+  });
+  console.log("[server.js] successfully closed.")
+  process.exit(0);
+}
+
 start();
+
+process.on('SIGTERM', shutdown);
+process.on('SIGINT', shutdown);

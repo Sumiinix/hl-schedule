@@ -1,0 +1,10 @@
+services:
+  hl-schedule:
+    build: .
+    ports:
+      - "3000:3000"
+    environment:
+      NODE_ENV: 'container'
+    volumes:
+     - ./config:/app/config
+     - ./.cache:/app/.cache

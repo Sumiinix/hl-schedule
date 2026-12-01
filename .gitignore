@@ -3,3 +3,5 @@ samples/
 .cache/
 config/*
 !config/default.yaml
+!config/container.yaml
+compose.yaml

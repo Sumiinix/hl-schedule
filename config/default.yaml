@@ -5,8 +5,9 @@
 server:
   listen: 
     # https://fastify.dev/docs/latest/Reference/Server/#listen
-    port: 8088
+    port: 3000
     host: 'localhost'
+  log: true
 app:
   # 1: all
   # 2: hololive
