@@ -41,6 +41,7 @@ fastify.get('/atom/feed.atom', async (request, reply) => {
 });
 
 const start = async () => {
+  console.log(listenCfg)
   try {
     await fastify.listen(listenCfg);
   } catch (err) {
